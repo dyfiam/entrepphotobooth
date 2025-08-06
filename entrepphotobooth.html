@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Photobooth Strip</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #111;
+      color: #fff;
+      text-align: center;
+      padding: 20px;
+    }
+
+    video {
+      display: block;
+      margin: 10px auto;
+      border: 4px solid #444;
+      border-radius: 8px;
+    }
+
+    #countdown {
+      font-size: 60px;
+      margin: 10px;
+      color: #ff4444;
+    }
+
+    button, select {
+      margin-top: 10px;
+      padding: 10px 20px;
+      font-size: 16px;
+      cursor: pointer;
+    }
+
+    #selectors {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 15px;
+      margin-top: 15px;
+    }
+
+    #print-area {
+      display: flex;
+      justify-content: center;
+      margin-top: 20px;
+    }
+
+    #strip {
+      position: relative;
+      width: 192px;
+      height: 576px;
+      background: white;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 8px 0;
+      box-sizing: border-box;
+    }
+
+    .photo {
+      width: 172px;
+      height: 134px;
+      object-fit: cover;
+      margin: 0 auto;
+      z-index: 2;
+      position: relative;
+    }
+
+    #frame-template {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 192px;
+      height: 576px;
+      z-index: 3;
+      pointer-events: none;
+    }
+
+    @media print {
+      body * {
+        visibility: hidden;
+      }
+      #print-area, #print-area * {
+        visibility: visible;
+      }
+      #print-area {
+        position: absolute;
+        top: 0;
+        left: 0;
+      }
+    }
+
+    @page {
+      size: 2in 6in;
+      margin: 0;
+    }
+  </style>
+</head>
+<body>
+  <h1>Photobooth Strip</h1>
+
+  <video id="video" width="600" height="450" autoplay></video>
+  <div id="countdown"></div>
+
+  <button onclick="startPhotobooth()">Start Photobooth</button>
+
+  <div id="selectors">
+    <div>
+      <label for="filter">Color Filter:</label>
+      <select id="filter">
+        <option value="none">None</option>
+        <option value="grayscale(100%)">Grayscale</option>
+        <option value="sepia(100%)">Sepia</option>
+        <option value="invert(100%)">Invert</option>
+        <option value="brightness(1.4)">Brighten</option>
+        <option value="contrast(1.5)">High Contrast</option>
+      </select>
+    </div>
+  </div>
+
+  <div id="print-area">
+    <div id="strip">
+      <img src="frame-template.png" id="frame-template" alt="Frame Template">
+    </div>
+  </div>
+
+  <button onclick="window.print()">Print Strip</button>
+  <button onclick="saveStrip()">Save Strip</button>
+
+  <audio id="beep" src="beep.mp3" preload="auto"></audio>
+  <audio id="shutter" src="shutter.mp3" preload="auto"></audio>
+
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+
+  <script>
+    const video = document.getElementById('video');
+    const strip = document.getElementById('strip');
+    const countdown = document.getElementById('countdown');
+    const filterSelect = document.getElementById('filter');
+    const beep = document.getElementById('beep');
+    const shutter = document.getElementById('shutter');
+
+    filterSelect.addEventListener('change', () => {
+      video.style.filter = filterSelect.value;
+    });
+
+    navigator.mediaDevices.getUserMedia({ video: true })
+      .then(stream => {
+        video.srcObject = stream;
+      })
+      .catch(err => {
+        alert("Camera access is required.");
+        console.error(err);
+      });
+
+    async function startPhotobooth() {
+      const photos = [];
+      for (let i = 1; i <= 4; i++) {
+        await runCountdown(8);
+        const photo = takeSnapshot();
+        photos.push(photo);
+        await delay(1000);
+      }
+      displayStrip(photos);
+    }
+
+    function takeSnapshot() {
+      const canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      const ctx = canvas.getContext('2d');
+      ctx.filter = filterSelect.value;
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+      const img = document.createElement('img');
+      img.src = canvas.toDataURL('image/png');
+      img.className = "photo";
+      shutter.play();
+      return img;
+    }
+
+    function runCountdown(seconds) {
+      return new Promise(resolve => {
+        let count = seconds;
+        countdown.innerText = count;
+        beep.play();
+        const interval = setInterval(() => {
+          count--;
+          if (count > 0) {
+            countdown.innerText = count;
+            beep.play();
+          } else {
+            countdown.innerText = "";
+            clearInterval(interval);
+            resolve();
+          }
+        }, 1000);
+      });
+    }
+
+    function delay(ms) {
+      return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
+    function displayStrip(photos) {
+      strip.innerHTML = '';
+      for (let p of photos) {
+        strip.appendChild(p);
+      }
+      const frame = document.createElement('img');
+      frame.src = 'frame-template.png';
+      frame.id = 'frame-template';
+      frame.alt = 'Frame Template';
+      strip.appendChild(frame);
+    }
+
+    function saveStrip() {
+      html2canvas(strip, {
+        scale: 2,
+        backgroundColor: null,
+        useCORS: true
+      }).then(canvas => {
+        const link = document.createElement('a');
+        link.download = 'photo-strip.png';
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+      });
+    }
+  </script>
+</body>
+</html>
